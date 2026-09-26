@@ -87,6 +87,17 @@ static int8_t ICACHE_RAM_ATTR PowerEnumToLBTLimit(PowerLevels_e txPower, RadioBa
   // different RF frontends.
   // TODO: Maybe individual adjustment offset for differences in
   // rssi reading between bandwidth setting is also necessary when other BW than 0.8MHz are used.
+  //
+  // The table stops at 100mW and every switch below pins anything higher to the
+  // 100mW threshold. With LBT_NO_POWER_LIMIT the higher levels are selectable, so
+  // this pinning is now a deliberate choice rather than an unreachable default:
+  // continuing the 10*log10(100/Pout) curve would give -75/-78/-81/-84 dBm for
+  // 250mW/500mW/1W/2W, which in any RF-busy area defers near-constantly. That
+  // also feeds back into the LBT success ratio, which this build reports as
+  // downlink LQ (tx_main.cpp) and uses to correct dynamic power (dynpower.cpp),
+  // so a collapsing success rate would make both misleading.
+  // The trade-off: CCA sensing range no longer scales with interference range,
+  // so above 100mW this node is "louder but equally deaf" to distant victims.
 #if defined(RADIO_LR1121)
   if (radio_type == RadioBandMod::Combined::LORA_2G4 || radio_type == RadioBandMod::Combined::LORA_DUAL)
   {
@@ -96,7 +107,7 @@ static int8_t ICACHE_RAM_ATTR PowerEnumToLBTLimit(PowerLevels_e txPower, RadioBa
       case PWR_25mW: return -65 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_50mW: return -68 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_100mW: return -71 + LBT_RSSI_THRESHOLD_OFFSET_DB;
-      // Values above 100mW are not relevant, default to 100mW threshold
+      // Pinned to the 100mW threshold; see the note at the top of this function
       default: return -71 + LBT_RSSI_THRESHOLD_OFFSET_DB;
     }
   }
@@ -108,7 +119,7 @@ static int8_t ICACHE_RAM_ATTR PowerEnumToLBTLimit(PowerLevels_e txPower, RadioBa
       case PWR_25mW: return -67 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_50mW: return -70 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_100mW: return -73 + LBT_RSSI_THRESHOLD_OFFSET_DB;
-      // Values above 100mW are not relevant, default to 100mW threshold
+      // Pinned to the 100mW threshold; see the note at the top of this function
       default: return -73 + LBT_RSSI_THRESHOLD_OFFSET_DB;
     }
   }
@@ -121,7 +132,7 @@ static int8_t ICACHE_RAM_ATTR PowerEnumToLBTLimit(PowerLevels_e txPower, RadioBa
       case PWR_25mW: return -65 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_50mW: return -68 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_100mW: return -71 + LBT_RSSI_THRESHOLD_OFFSET_DB;
-      // Values above 100mW are not relevant, default to 100mW threshold
+      // Pinned to the 100mW threshold; see the note at the top of this function
       default: return -71 + LBT_RSSI_THRESHOLD_OFFSET_DB;
     }
   }
@@ -133,7 +144,7 @@ static int8_t ICACHE_RAM_ATTR PowerEnumToLBTLimit(PowerLevels_e txPower, RadioBa
       case PWR_25mW: return -67 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_50mW: return -70 + LBT_RSSI_THRESHOLD_OFFSET_DB;
       case PWR_100mW: return -73 + LBT_RSSI_THRESHOLD_OFFSET_DB;
-      // Values above 100mW are not relevant, default to 100mW threshold
+      // Pinned to the 100mW threshold; see the note at the top of this function
       default: return -73 + LBT_RSSI_THRESHOLD_OFFSET_DB;
     }
   }

@@ -89,7 +89,7 @@ public:
     static PowerLevels_e getMaxPower() {
         PowerLevels_e power;
         power = MaxPower;
-        #if defined(Regulatory_Domain_EU_CE_2400)
+        #if defined(Regulatory_Domain_EU_CE_2400) && !defined(LBT_NO_POWER_LIMIT)
             if (power > PWR_100mW)
             {
                 power = PWR_100mW;

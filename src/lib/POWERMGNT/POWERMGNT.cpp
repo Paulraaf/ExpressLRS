@@ -247,7 +247,7 @@ void POWERMGNT::setPower(PowerLevels_e Power)
     CurrentPower = Power;
 
     // When using SubHGz with CE, limit to a max of 25mW.
-    #if defined(Regulatory_Domain_EU_CE_2400) && defined(RADIO_LR1121)
+    #if defined(Regulatory_Domain_EU_CE_2400) && defined(RADIO_LR1121) && !defined(LBT_NO_POWER_LIMIT)
     if (Power > PWR_25mW && isUsingPrimaryFreqBand())
     {
         Power = (MinPower > PWR_25mW) ? getMinPower() : PWR_25mW;

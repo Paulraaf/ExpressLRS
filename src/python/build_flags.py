@@ -145,6 +145,14 @@ build_flags.append("-DLATEST_VERSION=" + get_version())
 build_flags.append("-DTARGET_NAME=" + re.sub("_VIA_.*", "", target_name))
 condense_flags()
 
+# LBT_NO_POWER_LIMIT only removes the CE power caps, which only exist under
+# EU_CE_2400. Warn rather than error: user_defines.txt is shared across targets and
+# leaving the flag set while building a 900MHz target is harmless.
+if fnmatch.filter(build_flags, '*-DLBT_NO_POWER_LIMIT') and \
+        not fnmatch.filter(build_flags, '*-DRegulatory_Domain_EU_CE_2400'):
+    sys.stdout.write('\nNote: LBT_NO_POWER_LIMIT has no effect without '
+                     'Regulatory_Domain_EU_CE_2400; CE power caps are not in this build anyway.\n\n')
+
 if '-DRADIO_SX127X=1' in build_flags or '-DRADIO_LR1121=1' in build_flags:
     # disallow setting 2400s for 900
     if '-DRADIO_SX127X=1' in build_flags and \

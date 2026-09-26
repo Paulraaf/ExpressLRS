@@ -42,7 +42,9 @@
 
 extern char backpackVersion[];
 
-#if defined(Regulatory_Domain_EU_CE_2400)
+// With LBT_NO_POWER_LIMIT the SubGHz band is no longer clamped to 25mW, so the
+// dual-band "868/2G4" split display does not apply and the plain list is used.
+#if defined(Regulatory_Domain_EU_CE_2400) && !defined(LBT_NO_POWER_LIMIT)
 #if defined(RADIO_LR1121)
 char strPowerLevels[] = "10/10;25/25;25/50;25/100;25/250;25/500;25/1000;25/2000;MatchTX ";
 #else
@@ -126,7 +128,11 @@ static selectionParameter luaFanThreshold = {
 
 #if defined(Regulatory_Domain_EU_CE_2400)
 static stringParameter luaCELimit = {
-#if defined(RADIO_LR1121)
+#if defined(LBT_NO_POWER_LIMIT)
+    // Power caps are compiled out; LBT is still active. Say so rather than
+    // displaying a CE limit that this build does not enforce.
+    {"LBT ON / NO CE PWR LIMIT", CRSF_INFO},
+#elif defined(RADIO_LR1121)
     {"25/100mW 868M/2G4 CE LIMIT", CRSF_INFO},
 #else
     {"100mW 2G4 CE LIMIT", CRSF_INFO},
