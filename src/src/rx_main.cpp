@@ -29,6 +29,7 @@
 #include "rx-serial/SerialDisplayport.h"
 #include "rx-serial/SerialGPS.h"
 #include "rx-serial/SecondarySerial.h"
+#include "rx-serial/SerialUSBHID.h"
 
 #include "devAnalogVbat.h"
 #include "devBaro.h"
@@ -1428,13 +1429,16 @@ static void setupSerial()
 	bool sumdSerialOutput = false;
     bool mavlinkSerialOutput = false;
     bool hottTlmSerial = false;
+    bool usbHidOutput = false;
 
     int8_t serialRxPin;
     int8_t serialTxPin;
     getSerialPins(serialRxPin, serialTxPin);
 
     const bool noSerialPins = serialRxPin == UNDEF_PIN && serialTxPin == UNDEF_PIN;
-    if (OPT_CRSF_RCVR_NO_SERIAL || noSerialPins || !serialHasRequiredPins(serialRxPin, serialTxPin))
+    // The USB HID gamepad uses the native USB port, it needs no Serial pins
+    const bool usbHidSelected = HAS_USB_HID_GAMEPAD && config.GetSerialProtocol() == PROTOCOL_USB_HID_GAMEPAD && !firmwareOptions.is_airport;
+    if (!usbHidSelected && (OPT_CRSF_RCVR_NO_SERIAL || noSerialPins || !serialHasRequiredPins(serialRxPin, serialTxPin)))
     {
         if (!OPT_CRSF_RCVR_NO_SERIAL && !noSerialPins)
         {
@@ -1442,16 +1446,29 @@ static void setupSerial()
         }
         // For PWM receivers with no serial pins defined, only turn on the Serial port if logging is on
         #if defined(DEBUG_LOG) || defined(DEBUG_RCVR_LINKSTATS)
-        #if defined(PLATFORM_ESP32_S3) && !defined(ESP32_S3_USB_JTAG_ENABLED)
-        // Requires pull-down on GPIO3.  If GPIO3 has a pull-up (for JTAG) this doesn't work.
-        USBSerial.begin(serialBaud);
-        BackpackOrLogStrm = &USBSerial;
+        #if defined(PLATFORM_ESP32_S3)
+        if (RxUsbSerialSupported())
+        {
+            RxUsbSerialBegin(serialBaud);
+            BackpackOrLogStrm = GetRxUsbSerialStream();
+        }
+        else
+        {
+            Serial.begin(serialBaud);
+            BackpackOrLogStrm = &Serial;
+        }
         #else
         Serial.begin(serialBaud);
         BackpackOrLogStrm = &Serial;
         #endif
         #else
         BackpackOrLogStrm = new NullStream();
+        #endif
+        #if defined(PLATFORM_ESP32_S3)
+        if (RxUsbSerialSupported())
+        {
+            RxUsbSerialBegin(460800);
+        }
         #endif
         serialIO = new SerialNOOP();
         return;
@@ -1492,6 +1509,12 @@ static void setupSerial()
     {
         serialBaud = 115200;
     }
+    #if HAS_USB_HID_GAMEPAD
+    else if (config.GetSerialProtocol() == PROTOCOL_USB_HID_GAMEPAD)
+    {
+        usbHidOutput = true;
+    }
+    #endif
     bool invert = config.GetSerialProtocol() == PROTOCOL_SBUS || config.GetSerialProtocol() == PROTOCOL_INVERTED_CRSF || config.GetSerialProtocol() == PROTOCOL_DJI_RS_PRO;
 
 #if defined(PLATFORM_ESP8266)
@@ -1518,29 +1541,32 @@ static void setupSerial()
     }
     Serial.begin(serialBaud, serialConfig, mode, -1, invert);
 #elif defined(PLATFORM_ESP32)
-    uint32_t serialConfig = SERIAL_8N1;
-
-    if(sbusSerialOutput)
+    if (!usbHidOutput)
     {
-        serialConfig = SERIAL_8E2;
-    }
-    else if(hottTlmSerial)
-    {
-        serialConfig = SERIAL_8N2;
-    }
+        uint32_t serialConfig = SERIAL_8N1;
 
-    // ARDUINO_CORE_INVERT_FIX PT2
-    #if defined(ARDUINO_CORE_INVERT_FIX)
-    if(invert == false)
-    {
-        uart_set_line_inverse(0, UART_SIGNAL_INV_DISABLE);
-    }
-    #endif
-    // ARDUINO_CORE_INVERT_FIX PT2 end
+        if(sbusSerialOutput)
+        {
+            serialConfig = SERIAL_8E2;
+        }
+        else if(hottTlmSerial)
+        {
+            serialConfig = SERIAL_8N2;
+        }
 
-    // Only one pin may be set, then only that one is claimed (the core only falls back to its default
-    // pins when both are undefined, which getSerialPins() and the check above rule out)
-    Serial.begin(serialBaud, serialConfig, serialRxPin, serialTxPin, invert);
+        // ARDUINO_CORE_INVERT_FIX PT2
+        #if defined(ARDUINO_CORE_INVERT_FIX)
+        if(invert == false)
+        {
+            uart_set_line_inverse(0, UART_SIGNAL_INV_DISABLE);
+        }
+        #endif
+        // ARDUINO_CORE_INVERT_FIX PT2 end
+
+        // Only one pin may be set, then only that one is claimed (the core only falls back to its default
+        // pins when both are undefined, which getSerialPins() and the check above rule out)
+        Serial.begin(serialBaud, serialConfig, serialRxPin, serialTxPin, invert);
+    }
 #endif
 
     if (firmwareOptions.is_airport)
@@ -1579,13 +1605,33 @@ static void setupSerial()
     {
         serialIO = new SerialScorpion_TLM(SERIAL_PROTOCOL_TX, SERIAL_PROTOCOL_RX);
     }
+    else if (usbHidOutput)
+    {
+        serialIO = new SerialUSBHID();
+    }
     else
     {
         serialIO = new SerialCRSF(SERIAL_PROTOCOL_TX, SERIAL_PROTOCOL_RX);
     }
 
+#if defined(PLATFORM_ESP32_S3)
+    if (RxUsbSerialSupported())
+    {
+        RxUsbSerialBegin(460800);
+    }
+#endif
+
 #if defined(DEBUG_ENABLED)
-#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_S3)
+    if (RxUsbSerialSupported())
+    {
+        BackpackOrLogStrm = GetRxUsbSerialStream();
+    }
+    else
+    {
+        BackpackOrLogStrm = &Serial;
+    }
+#elif defined(PLATFORM_ESP32_C3)
     USBSerial.begin(460800);
     BackpackOrLogStrm = &USBSerial;
 #else
