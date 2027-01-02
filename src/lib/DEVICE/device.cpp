@@ -69,7 +69,13 @@ void devicesRegister(device_affinity_t *devices, uint8_t count)
         semCore0Begin = xSemaphoreCreateBinary();
         semCore0Complete = xSemaphoreCreateBinary();
         disableCore0WDT();
-        xTaskCreatePinnedToCore(deviceTask, "deviceTask", 32768, NULL, 0, &xDeviceTask, 0);
+#if defined(RADIO_ESPSDR)
+        // The SDR radio needs most of the internal RAM. Measured peak use of this stack is ~2.3KB
+        constexpr uint32_t deviceTaskStack = 12288;
+#else
+        constexpr uint32_t deviceTaskStack = 32768;
+#endif
+        xTaskCreatePinnedToCore(deviceTask, "deviceTask", deviceTaskStack, NULL, 0, &xDeviceTask, 0);
     #endif
 }
 

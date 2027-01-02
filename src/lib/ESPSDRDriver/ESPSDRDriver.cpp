@@ -482,8 +482,10 @@ bool ESPSDRDriver::Begin() {
     delay(3);
     capture_init();
     processingPacketRadio = strongestReceivingRadio = SX12XX_Radio_1;
-    xTaskCreatePinnedToCore(handler_task, "sdrHandler", 4096, NULL, configMAX_PRIORITIES - 1, &handler, 1);
+    /* Internal RAM is tight on the S3: the decoder goes first, while the largest block is still free. The handler
+     * only raises an interrupt, packet_isr() runs on the interrupt stack */
     xTaskCreatePinnedToCore(decoder_task, "sdrDecoder", 4096, NULL, configMAX_PRIORITIES - 1, (TaskHandle_t *)&decoder, 0);
+    xTaskCreatePinnedToCore(handler_task, "sdrHandler", 2048, NULL, configMAX_PRIORITIES - 1, &handler, 1);
     if (handler && decoder) return true;
     End();
     return false;
